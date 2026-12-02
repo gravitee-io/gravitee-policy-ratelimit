@@ -140,6 +140,27 @@ public class AsyncRateLimitRepositoryTest {
         }
     }
 
+    @Test
+    public void a_request_dropped_while_waiting_for_the_lock_does_not_keep_it() {
+        Lock holder = vertx.sharedData().rxGetLocalLock(key).blockingGet();
+        RateLimit seed = new RateLimit(key);
+        seed.setResetTime(Instant.now().plus(1, ChronoUnit.MINUTES).toEpochMilli());
+
+        cut
+            .incrementAndGet(key, 1L, () -> seed)
+            .subscribe()
+            .dispose();
+        // Released within the wait timeout, so the lock is granted to the dropped request.
+        holder.release();
+
+        cut
+            .incrementAndGet(key, 1L, () -> seed)
+            .test()
+            .awaitDone(5, TimeUnit.SECONDS)
+            .assertNoErrors()
+            .assertComplete();
+    }
+
     private int reconcileBacklog(int pendingKeys, int flushConcurrency) throws InterruptedException {
         int cap = flushConcurrency <= 0
             ? AsyncRateLimitRepository.DEFAULT_FLUSH_CONCURRENCY
