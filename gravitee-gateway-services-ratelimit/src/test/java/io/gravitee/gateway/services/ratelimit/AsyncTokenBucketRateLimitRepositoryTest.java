@@ -31,6 +31,7 @@ import io.gravitee.repository.ratelimit.model.TokenBucket;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.subjects.CompletableSubject;
 import io.vertx.rxjava3.core.Vertx;
+import io.vertx.rxjava3.core.shareddata.Lock;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -80,6 +81,25 @@ class AsyncTokenBucketRateLimitRepositoryTest {
         assertThat(result.allowed()).isTrue();
         assertThat(result.remainingTokens()).isEqualTo(4); // served from the local bucket
         verify(remoteCache, never()).refillAndTryConsume(anyString(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void a_request_dropped_while_waiting_for_the_lock_does_not_keep_it() {
+        Lock holder = vertx.sharedData().rxGetLocalLock(key).blockingGet();
+
+        cut
+            .refillAndTryConsume(key, 1, 1, 1_000L, 5, 1_000L, () -> new TokenBucket(key))
+            .subscribe()
+            .dispose();
+        // Released within the wait timeout, so the lock is granted to the dropped request.
+        holder.release();
+
+        cut
+            .refillAndTryConsume(key, 1, 1, 1_000L, 5, 1_000L, () -> new TokenBucket(key))
+            .test()
+            .awaitDone(5, TimeUnit.SECONDS)
+            .assertNoErrors()
+            .assertComplete();
     }
 
     @Test
