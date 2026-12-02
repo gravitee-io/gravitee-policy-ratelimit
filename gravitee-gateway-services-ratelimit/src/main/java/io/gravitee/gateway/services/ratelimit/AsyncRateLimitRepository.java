@@ -22,6 +22,7 @@ import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.disposables.Disposable;
 import io.vertx.rxjava3.core.Vertx;
+import io.vertx.rxjava3.core.shareddata.Lock;
 import io.vertx.rxjava3.core.shareddata.SharedData;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -142,8 +143,11 @@ public class AsyncRateLimitRepository implements RateLimitRepository<RateLimit> 
 
     @Override
     public Single<RateLimit> incrementAndGet(String key, long weight, Supplier<RateLimit> supplier) {
-        return sharedData
-            .getLocalLockWithTimeout(key, LOCK_TIMEOUT_MILLIS)
+        Single<Lock> lockAcquisition = sharedData.getLocalLockWithTimeout(key, LOCK_TIMEOUT_MILLIS);
+        return lockAcquisition
+            // A request dropped while queued for the lock can still be granted it. The acquisition is cached, so
+            // subscribing again reuses that grant instead of queueing a new one, and releases it.
+            .doOnDispose(() -> lockAcquisition.subscribe(Lock::release, ignored -> {}))
             .flatMap(lock ->
                 Single.defer(() ->
                     localCacheRateLimitRepository
