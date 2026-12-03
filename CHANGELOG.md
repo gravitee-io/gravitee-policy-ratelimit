@@ -1,3 +1,10 @@
+## [5.0.5](https://github.com/gravitee-io/gravitee-policy-ratelimit/compare/5.0.4...5.0.5) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ratelimit:** release the async lock when a waiting request is dropped ([c57f28f](https://github.com/gravitee-io/gravitee-policy-ratelimit/commit/c57f28fe121b179edd376c501ce8a52930445b6e))
+
 ## [5.0.4](https://github.com/gravitee-io/gravitee-policy-ratelimit/compare/5.0.3...5.0.4) (2026-10-26)
 
 
